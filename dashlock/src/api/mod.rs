@@ -414,6 +414,7 @@ pub struct PlayerMovementState {
     pub slide_dir_z: f64,
     pub slide_speed: f64,
     pub slide_air_ticks: i32,
+    pub dive_swim_ticks: i32,
     pub crouch_buffer_ticks: i32,
 
     // Wall jump state & fatigue
@@ -477,6 +478,7 @@ impl PlayerMovementState {
             slide_dir_z: 0.0f64,
             slide_speed: 0.0f64,
             slide_air_ticks: 0i32,
+            dive_swim_ticks: 0i32,
             crouch_buffer_ticks: 0i32,
             wall_jumps_used: 0i32,
             wall_fatigue_ticks: 0i32,

@@ -27,7 +27,7 @@ pub struct DashlockPhysics;
 
 #[mocha_class_impl]
 impl DashlockPhysics {
-    pub const WALL_COYOTE_TICKS: i32 = 4i32;
+    pub const WALL_COYOTE_TICKS: i32 = 6i32;
 
     /// Checks whether the player is in a state where Dashlock movement should be suspended.
     pub fn is_movement_blocked(player: Player, stats: DashlockStats) -> bool {
@@ -121,17 +121,15 @@ impl DashlockPhysics {
     }
 
     /// Detects an adjacent vertical wall (>= 2 blocks relative to player body).
-    /// Bounce-free 2-block climbing is preserved by suppressing Wall Jump whenever
-    /// a climbable Mantle ledge is directly in front of the player's movement direction.
     pub fn probe_wall(player: Player, state: PlayerMovementState) {
         let ent: Entity = player.cast::<Entity>();
         let level: Level = Entity::level(ent);
         let bb: AABB = Entity::getBoundingBox(ent);
         let cx: f64 = (AABB::minX(bb) + AABB::maxX(bb)) * 0.5f64;
         let cz: f64 = (AABB::minZ(bb) + AABB::maxZ(bb)) * 0.5f64;
-        let y_low: f64 = AABB::minY(bb) + 0.25f64;
-        let y_mid: f64 = AABB::minY(bb) + 1.15f64;
-        let pad: f64 = 0.38f64;
+        let y_low: f64 = AABB::minY(bb) + 0.20f64;
+        let y_mid: f64 = AABB::minY(bb) + 0.95f64;
+        let pad: f64 = 0.46f64;
 
         let mut nx: f64 = 0.0f64;
         let mut nz: f64 = 0.0f64;
@@ -167,40 +165,26 @@ impl DashlockPhysics {
         }
     }
 
-    /// Probes for a climbable 1-to-2-block ledge directly in front of the player.
-    /// Returns the height delta (`ledge_top - player_y`, > 0.0) if a valid ledge exists, or `-1.0`.
-    pub fn probe_mantle_height(player: Player, dir_x: f64, dir_z: f64) -> f64 {
+    /// Checks if the player's feet are within 0.08..0.55 blocks below a clear walkable ledge
+    /// directly ahead (subtle ledge forgiveness so high-speed jumps don't clip and fall short).
+    pub fn has_ledge_forgiveness(player: Player, dir_x: f64, dir_z: f64) -> bool {
         let ent: Entity = player.cast::<Entity>();
         let level: Level = Entity::level(ent);
         let px: f64 = Entity::getX(ent);
         let py: f64 = Entity::getY(ent);
         let pz: f64 = Entity::getZ(ent);
 
-        let front_x: f64 = px + dir_x * 0.72f64;
-        let front_z: f64 = pz + dir_z * 0.72f64;
-        let base_y: f64 = JMath::floor(py);
-
-        // Check 1-block and 2-block ledges above the player's current block row.
-        let mut step: i32 = 1i32;
-        while step <= 2i32 {
-            let ledge_top: f64 = base_y + (step as f64);
-            let dh: f64 = ledge_top - py;
-            if dh >= 0.30f64 && dh <= 2.15f64 {
-                let has_ledge: bool =
-                    Self::is_solid_at(level, front_x, ledge_top - 0.35f64, front_z);
-                let head_clear_1: bool =
-                    !Self::is_solid_at(level, front_x, ledge_top + 0.25f64, front_z);
-                let head_clear_2: bool =
-                    !Self::is_solid_at(level, front_x, ledge_top + 1.25f64, front_z);
-                let above_self_clear: bool =
-                    !Self::is_solid_at(level, px, ledge_top + 0.50f64, pz);
-                if has_ledge && head_clear_1 && head_clear_2 && above_self_clear {
-                    return dh;
-                }
-            }
-            step = step + 1i32;
+        let ledge_top: f64 = JMath::floor(py) + 1.0f64;
+        let dh: f64 = ledge_top - py;
+        if dh < 0.08f64 || dh > 0.55f64 {
+            return false;
         }
-        -1.0f64
+        let front_x: f64 = px + dir_x * 0.60f64;
+        let front_z: f64 = pz + dir_z * 0.60f64;
+        let has_ledge: bool = Self::is_solid_at(level, front_x, ledge_top - 0.25f64, front_z);
+        let clear_low: bool = !Self::is_solid_at(level, front_x, ledge_top + 0.20f64, front_z);
+        let clear_high: bool = !Self::is_solid_at(level, front_x, ledge_top + 1.20f64, front_z);
+        has_ledge && clear_low && clear_high
     }
 
     /// Returns `true` if the player is sliding down stairs, slabs, or a descending terrain step.
@@ -269,7 +253,6 @@ impl DashlockController {
     pub const SLIDE_MIN_CONTINUE_SPEED: f64 = 0.12f64;
     pub const SLIDE_MAX_SPEED: f64 = 0.62f64;
     pub const SLIDE_INHERIT_CAP: f64 = 1.05f64;
-    pub const MANTLE_SLIDE_SPEED: f64 = 0.66f64;
     pub const SLIDE_DECAY_DASH_TICKS: i32 = 18i32;
     pub const SLIDE_DECAY_AIR_TICKS: i32 = 14i32;
     pub const SLIDE_DECAY_GROUND_TICKS: i32 = 9i32;
@@ -331,10 +314,37 @@ impl DashlockController {
             state.fov_boost = 0.0f32;
         }
 
+        // Sustain seamless slide-to-swim dive for ~0.5s so holding Shift during entry
+        // doesn't immediately cancel vanilla sprint-swimming.
+        if state.dive_swim_ticks > 0i32 {
+            if Entity::isInWater(ent) {
+                state.dive_swim_ticks = state.dive_swim_ticks - 1i32;
+                Entity::setSprinting(ent, true);
+                Entity::setSwimming(ent, true);
+            } else {
+                state.dive_swim_ticks = 0i32;
+            }
+        }
+
         if DashlockPhysics::is_movement_blocked(player, stats) {
             if state.sliding {
+                let into_water: bool = Entity::isInWater(ent);
+                let carry_spd: f64 = state.slide_speed * 0.85f64;
+                let carry_x: f64 = state.slide_dir_x;
+                let carry_z: f64 = state.slide_dir_z;
                 Self::set_sliding(player, state, false);
                 DashlockNetworkBridge::send_action(Self::ACT_SLIDE_END, false);
+                if into_water {
+                    state.dive_swim_ticks = 10i32;
+                    Entity::setSprinting(ent, true);
+                    Entity::setSwimming(ent, true);
+                    Entity::setDeltaMovement_1(
+                        ent,
+                        carry_x * carry_spd,
+                        -0.14f64,
+                        carry_z * carry_spd,
+                    );
+                }
             }
             state.dash_ticks = 0i32;
             state.dash_jump_window_ticks = 0i32;
@@ -399,8 +409,6 @@ impl DashlockController {
         let grounded_or_coyote: bool = on_ground || state.ground_coyote_ticks > 0i32;
 
         let yaw: f32 = Entity::getYRot_1(ent);
-        let look_x: f64 = DashlockPhysics::wish_dir_x(yaw, true, false, false, false);
-        let look_z: f64 = DashlockPhysics::wish_dir_z(yaw, true, false, false, false);
         let wish_x: f64 = DashlockPhysics::wish_dir_x(yaw, forward, backward, left, right);
         let wish_z: f64 = DashlockPhysics::wish_dir_z(yaw, forward, backward, left, right);
 
@@ -582,63 +590,21 @@ impl DashlockController {
             }
         }
 
-        // Determine whether the player's camera is facing into the wall (wants Mantle)
-        // vs looking parallel/away from the wall (wants Wall Jump).
-        let looking_at_wall: bool = state.wall_coyote_ticks <= 0i32
-            || (look_x * state.wall_normal_x + look_z * state.wall_normal_z) < -0.35f64;
+        let in_water: bool = Entity::isInWater(ent);
 
-        // 4.5. Active Mantle follow-through & Mantle (ledge climb) trigger.
-        if state.mantle_ticks > 0i32 {
-            state.mantle_ticks = state.mantle_ticks - 1i32;
-            Entity::setDeltaMovement_1(
-                ent,
-                state.mantle_dir_x * 0.22f64,
-                vy,
-                state.mantle_dir_z * 0.22f64,
-            );
-        } else if !on_ground
-            && state.dash_ticks <= 0i32
-            && state.mantle_cooldown <= 0i32
-            && looking_at_wall
-            && (forward || jump_pressed)
+        // 5. Wall Jump & Double Jump (only when genuinely airborne and out of water!).
+        // Authentic Deadlock rule: Wall Jump triggers ONLY when actively pressing a directional key
+        // away from the wall + Jump; otherwise Jump fires a clean Double Jump with zero guesswork.
+        if !on_ground
+            && !in_water
+            && !state.prev_on_ground
+            && state.airborne_ticks >= 2i32
+            && jump_pressed
         {
-            let dh: f64 = DashlockPhysics::probe_mantle_height(player, look_x, look_z);
-            if dh > 0.0f64 && (jump_pressed || (forward && vy < 0.08f64)) {
-                let ctx: DashlockActionContext =
-                    DashlockApi::fire_action(player, Self::ACT_MANTLE, 0.0f64, stats);
-                if !ctx.canceled {
-                    let mut climb_vy: f64 = 0.28f64 + dh * 0.12f64;
-                    if climb_vy < 0.34f64 {
-                        climb_vy = 0.34f64;
-                    }
-                    if climb_vy > 0.50f64 {
-                        climb_vy = 0.50f64;
-                    }
-                    state.mantle_ticks = 2i32;
-                    state.mantle_cooldown = 5i32;
-                    state.mantle_dir_x = look_x;
-                    state.mantle_dir_z = look_z;
-                    state.just_mantled = true;
-                    state.wall_coyote_ticks = 0i32;
-                    state.momentum_airborne = false;
-                    state.dash_jump_airborne = false;
-                    state.down_dashing = false;
-                    Entity::setDeltaMovement_1(ent, look_x * 0.22f64, climb_vy, look_z * 0.22f64);
-                    Entity::resetFallDistance(ent);
-                    Player::playSound(player, SoundEvents::BREEZE_LAND(), 0.40f32, 1.45f32);
-                    DashlockNetworkBridge::send_action(Self::ACT_MANTLE, false);
-                    Self::store_prev_inputs(state, dash_down, jump_down, crouch_down, on_ground);
-                    return;
-                }
-            }
-        }
-
-        // 5. Wall Jump & Double Jump (only when genuinely airborne — never on the vanilla first-jump tick!).
-        if !on_ground && !state.prev_on_ground && state.airborne_ticks >= 2i32 && jump_pressed {
-            // Suppress Wall Jump only when camera is facing straight into a climbable 1-2 block ledge.
-            let facing_climbable_ledge: bool = looking_at_wall
-                && DashlockPhysics::probe_mantle_height(player, look_x, look_z) > 0.0f64;
-            if state.wall_coyote_ticks > 0i32 && !facing_climbable_ledge {
+            let has_dir_input: bool = forward || backward || left || right;
+            let pushing_away: bool = has_dir_input
+                && (wish_x * state.wall_normal_x + wish_z * state.wall_normal_z) > 0.25f64;
+            if state.wall_coyote_ticks > 0i32 && pushing_away {
                 let raw_cost: f64 = if state.wall_jumps_used == 0i32 {
                     0.0f64
                 } else {
@@ -736,6 +702,27 @@ impl DashlockController {
             }
         }
 
+        // 5.5. Subtle half-block Ledge Forgiveness: if airborne, holding Forward, colliding with
+        // a ledge whose top is <= 0.55 blocks above the player's feet, gently nudge onto the ledge
+        // without bouncing, slowing down, or stealing Jump/Wall-Jump inputs.
+        if !on_ground
+            && !in_water
+            && forward
+            && state.dash_ticks <= 0i32
+            && Entity::horizontalCollision(ent)
+            && vy <= 0.15f64
+            && vy >= -0.35f64
+            && DashlockPhysics::has_ledge_forgiveness(player, wish_x, wish_z)
+        {
+            let step_spd: f64 = if horiz_speed > 0.22f64 {
+                horiz_speed
+            } else {
+                0.22f64
+            };
+            let step_vy: f64 = if vy > 0.28f64 { vy } else { 0.28f64 };
+            Entity::setDeltaMovement_1(ent, wish_x * step_spd, step_vy, wish_z * step_spd);
+        }
+
         // 6. Slide entry & active Slide / Slide-Hop handling.
         if state.sliding {
             if jump_pressed {
@@ -759,6 +746,18 @@ impl DashlockController {
                 } else {
                     DashlockNetworkBridge::send_action(Self::ACT_SLIDE_END, false);
                 }
+            } else if Entity::isInWater(ent) && !on_ground {
+                // Seamless dive from slide straight into sprint-swimming.
+                let dive_spd: f64 = state.slide_speed * 0.85f64;
+                let dive_x: f64 = state.slide_dir_x;
+                let dive_z: f64 = state.slide_dir_z;
+                state.slide_air_ticks = 0i32;
+                state.dive_swim_ticks = 10i32;
+                Self::set_sliding(player, state, false);
+                DashlockNetworkBridge::send_action(Self::ACT_SLIDE_END, false);
+                Entity::setSprinting(ent, true);
+                Entity::setSwimming(ent, true);
+                Entity::setDeltaMovement_1(ent, dive_x * dive_spd, -0.14f64, dive_z * dive_spd);
             } else if !crouch_down || state.slide_speed < Self::SLIDE_MIN_CONTINUE_SPEED {
                 state.slide_air_ticks = 0i32;
                 Self::set_sliding(player, state, false);
@@ -822,10 +821,7 @@ impl DashlockController {
             }
         } else if on_ground && state.dash_ticks <= 0i32 {
             let want_slide: bool = crouch_down
-                && (state.crouch_buffer_ticks > 0i32
-                    || just_landed
-                    || state.down_dashing
-                    || state.just_mantled);
+                && (state.crouch_buffer_ticks > 0i32 || just_landed || state.down_dashing);
             let inherited_speed: f64 = if just_landed && state.last_air_speed * 0.96f64 > horiz_speed
             {
                 state.last_air_speed * 0.96f64
@@ -833,8 +829,7 @@ impl DashlockController {
                 horiz_speed
             };
             let fast_enough: bool = inherited_speed >= Self::SLIDE_MIN_ENTRY_SPEED
-                || state.down_dashing
-                || state.just_mantled;
+                || state.down_dashing;
             if want_slide && fast_enough {
                 let mut dir_x: f64 = wish_x;
                 let mut dir_z: f64 = wish_z;
@@ -842,21 +837,14 @@ impl DashlockController {
                     dir_x = vx / horiz_speed;
                     dir_z = vz / horiz_speed;
                 }
-                let is_mantle_slide: bool = state.just_mantled;
-                let min_entry: f64 = if is_mantle_slide {
-                    Self::MANTLE_SLIDE_SPEED
-                } else if state.down_dashing {
-                    0.44f64
-                } else {
-                    0.29f64
-                };
+                let min_entry: f64 = if state.down_dashing { 0.44f64 } else { 0.29f64 };
                 let base_entry: f64 = if inherited_speed > min_entry {
                     inherited_speed
                 } else {
                     min_entry
                 };
                 let entry_speed: f64 = base_entry * stats.slide_speed_multiplier;
-                let decay_ticks: i32 = if just_landed || state.down_dashing || is_mantle_slide {
+                let decay_ticks: i32 = if just_landed || state.down_dashing {
                     Self::SLIDE_DECAY_AIR_TICKS + stats.slide_decay_bonus_ticks
                 } else {
                     Self::SLIDE_DECAY_GROUND_TICKS + stats.slide_decay_bonus_ticks
@@ -865,10 +853,6 @@ impl DashlockController {
                 state.just_mantled = false;
                 state.last_air_speed = 0.0f64;
                 Self::enter_slide(player, state, stats, dir_x, dir_z, entry_speed, decay_ticks);
-                if is_mantle_slide {
-                    state.fov_boost = 0.12f32;
-                    Player::playSound(player, SoundEvents::BREEZE_JUMP(), 0.55f32, 1.30f32);
-                }
             } else if just_landed {
                 state.down_dashing = false;
                 state.just_mantled = false;
@@ -1004,9 +988,9 @@ impl DashlockController {
             }
         }
 
-        if action == Self::ACT_SLIDE_START {
-            Self::set_sliding(player, state, sliding);
-        } else if action == Self::ACT_SLIDE_END || action == Self::ACT_SLIDE_HOP {
+        if action == Self::ACT_SLIDE_START && sliding {
+            Self::set_sliding(player, state, true);
+        } else if !sliding {
             Self::set_sliding(player, state, false);
         }
     }
