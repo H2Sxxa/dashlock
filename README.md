@@ -2,9 +2,9 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
-**Deadlock-inspired movement engine & lightweight trinket modifier API for Minecraft 26.4 (Fabric & NeoForge universal JAR).**
+**Deadlock-inspired movement engine & lightweight trinket modifier API.**
 
-Written in Rust and compiled with [Mocha](https://github.com/H2Sxxa/mocha) into **100% pure JVM bytecode** — zero native libraries (`.dll`/`.so`/`.dylib`), zero JNI/FFM, single universal JAR across Windows, Linux, and macOS.
+Written in Rust and compiled with [Mocha](https://github.com/H2Sxxa/mocha) into **100% pure JVM bytecode** — zero native libraries, zero JNI/FFM.
 
 ---
 

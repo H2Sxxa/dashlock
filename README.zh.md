@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-**面向 Minecraft 26.4 的 Deadlock 风格移动引擎与轻量饰品修饰器 API（Fabric + NeoForge 通用单 JAR）。**
+**Deadlock 风格移动引擎与轻量饰品修饰器 API。**
 
-使用 Rust 与 [Mocha](https://github.com/H2Sxxa/mocha) 编译为 **100% 纯 JVM 字节码**——零原生库（`.dll`/`.so`/`.dylib`）、零 JNI/FFM，单个通用 JAR 跨 Windows / Linux / macOS 与双加载器开箱即用。
+使用 Rust 与 [Mocha](https://github.com/H2Sxxa/mocha) 编译为 **100% 纯 JVM 字节码**——零原生库、零 JNI/FFM。
 
 ---
 
