@@ -15,7 +15,7 @@ use crate::api::{DashlockApi, PlayerMovementState};
 use crate::bindings::TypedHandleExt;
 use crate::bindings::jdk::{JBoolean, JFloat};
 use crate::bindings::mixin::{
-    At, CallbackInfo, CallbackInfoReturnable, Inject, Mixin, Shadow, Unique,
+    At, AtTarget, CallbackInfo, CallbackInfoReturnable, Inject, Mixin, Redirect, Shadow, Unique,
 };
 use crate::client::{DashlockHud, DashlockKeybinds};
 use crate::engine::DashlockController;
@@ -338,5 +338,43 @@ impl ServerGamePacketListenerImplMixin {
             self.client_is_floating = false;
             self.above_ground_tick_count = 0i32;
         }
+    }
+
+    /// Skips vanilla `moved too quickly!` rubberbanding during Dashlock movement grace ticks.
+    #[annotate(Inject {
+        method: &["shouldCheckPlayerMovement(Z)Z"],
+        at: vec![At("HEAD")],
+        cancellable: true,
+        require: 0,
+    })]
+    pub fn dashlock_skip_speed_check(&self, _is_elytra: bool, cir: CallbackInfoReturnable) {
+        if self.player.cast::<JvmObject>() == JvmObject::null() {
+            return;
+        }
+        let p: Player = self.player.cast::<Player>();
+        let state: PlayerMovementState = DashlockApi::get_player_state(p);
+        if state.has_grace_ticks() {
+            let boxed_false: JBoolean = JBoolean::value_of(false);
+            CallbackInfoReturnable::set_return_value(cir, boxed_false.cast::<JvmObject>());
+        }
+    }
+
+    /// Skips vanilla `moved wrongly!` (0.25-block mismatch teleport-back) in `handleMovePlayer`
+    /// during Dashlock burst/slide grace ticks so sliding under trapdoors or Dash-Jumping never rubberbands.
+    #[annotate(Redirect {
+        method: &["handleMovePlayer(Lnet/minecraft/network/protocol/game/ServerboundMovePlayerPacket;)V"],
+        at: vec![AtTarget {
+            value: "INVOKE",
+            target: "Lnet/minecraft/server/level/ServerPlayer;isChangingDimension()Z",
+        }],
+        require: 0,
+    })]
+    pub fn dashlock_skip_moved_wrongly(&self, sp: ServerPlayer) -> bool {
+        if ServerPlayer::isChangingDimension(sp) {
+            return true;
+        }
+        let p: Player = sp.cast::<Player>();
+        let state: PlayerMovementState = DashlockApi::get_player_state(p);
+        state.has_grace_ticks()
     }
 }
