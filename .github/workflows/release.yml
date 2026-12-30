@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0); leave empty to use Cargo.toml version"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Pack & Publish Universal Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dashlock
+        uses: actions/checkout@v6
+        with:
+          path: dashlock
+
+      - name: Checkout mocha
+        uses: actions/checkout@v6
+        with:
+          repository: H2Sxxa/mocha
+          ref: main
+          path: mocha
+          token: ${{ secrets.MOCHA_TOKEN || github.token }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            dashlock -> target
+            mocha -> target
+
+      - name: Resolve release tag & artifact name
+        id: meta
+        working-directory: dashlock
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            VER=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+            TAG="v${VER}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "jar=dashlock-26.4-${VERSION}-universal.jar" >> "$GITHUB_OUTPUT"
+
+      - name: Build mocha CLI
+        working-directory: mocha
+        run: cargo build --release -p mocha-cli
+
+      - name: Pack pure-JVM universal JAR
+        working-directory: dashlock
+        run: |
+          mkdir -p dist
+          ../mocha/target/release/mocha pack dashlock --release -o "dist/${{ steps.meta.outputs.jar }}"
+
+      - name: Verify pure-JVM artifact & generate SHA256
+        working-directory: dashlock/dist
+        run: |
+          JAR="${{ steps.meta.outputs.jar }}"
+          unzip -l "$JAR"
+          if unzip -l "$JAR" | grep -Eq '\.(dll|so|dylib)$|NativeLoader'; then
+            echo "ERROR: Unexpected native library or NativeLoader found in pure-JVM JAR!"
+            exit 1
+          fi
+          sha256sum "$JAR" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dashlock-release-${{ steps.meta.outputs.tag }}
+          path: dashlock/dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Dashlock ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
+          generate_release_notes: true
+          files: |
+            dashlock/dist/${{ steps.meta.outputs.jar }}
+            dashlock/dist/SHA256SUMS.txt

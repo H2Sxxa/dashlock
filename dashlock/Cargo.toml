@@ -1,0 +1,26 @@
+[package]
+name = "dashlock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Deadlock-inspired pure-JVM movement engine & trinket modifier API for Minecraft 26.4 (Fabric & NeoForge)."
+publish = false
+
+[lib]
+name = "dashlock"
+crate-type = ["cdylib"]
+
+[lints.clippy]
+all = "warn"
+
+[package.metadata.mocha]
+output = "../target/dashlock-26.4-universal.jar"
+resources = "target/generated-resources"
+bundle_native = false
+
+[dependencies]
+mc-26-4-sys = { path = "../bindings/mc-26-4-sys" }
+fabric-26-4-sys = { path = "../bindings/fabric-26-4-sys" }
+neoforge-26-4-sys = { path = "../bindings/neoforge-26-4-sys" }
+mocha-jvm.workspace = true

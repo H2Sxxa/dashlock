@@ -1,0 +1,53 @@
+# Bindgen manifest for Minecraft 26.4 movement, physics, HUD, input, and networking.
+# Usage:
+#   mocha bindgen --manifest bindings/mc-26-4.toml --input-root <path/to/.minecraft/libraries>
+
+output = "mc-26-4-sys"
+crate_name = "mc-26-4-sys"
+crate_path = "mocha_jvm"
+include_private = false
+
+inputs = [
+  "net/neoforged/minecraft-client-patched/26.4.0.34-beta/minecraft-client-patched-26.4.0.34-beta.jar",
+]
+
+filters = [
+  "com.mojang.blaze3d.platform.InputConstants",
+  "net.minecraft.core.BlockPos",
+  "net.minecraft.resources.Identifier",
+  "net.minecraft.sounds.SoundEvent",
+  "net.minecraft.sounds.SoundEvents",
+  "net.minecraft.world.phys.AABB",
+  "net.minecraft.world.phys.Vec2",
+  "net.minecraft.world.phys.Vec3",
+  "net.minecraft.world.level.Level",
+  "net.minecraft.world.level.block.Block",
+  "net.minecraft.world.level.block.SlabBlock",
+  "net.minecraft.world.level.block.StairBlock",
+  "net.minecraft.world.level.block.state.BlockBehaviour",
+  "net.minecraft.world.level.block.state.BlockState",
+  "net.minecraft.world.entity.Avatar",
+  "net.minecraft.world.entity.Entity",
+  "net.minecraft.world.entity.EntityDimensions",
+  "net.minecraft.world.entity.LivingEntity",
+  "net.minecraft.world.entity.Pose",
+  "net.minecraft.world.entity.player.Abilities",
+  "net.minecraft.world.entity.player.Input",
+  "net.minecraft.world.entity.player.Player",
+  "net.minecraft.server.level.ServerLevel",
+  "net.minecraft.server.level.ServerPlayer",
+  "net.minecraft.server.network.ServerGamePacketListenerImpl",
+  "net.minecraft.network.FriendlyByteBuf",
+  "net.minecraft.network.RegistryFriendlyByteBuf",
+  "net.minecraft.network.codec.StreamCodec",
+  "net.minecraft.network.protocol.common.custom.CustomPacketPayload",
+  "net.minecraft.network.protocol.game.ServerboundMovePlayerPacket",
+  "net.minecraft.client.KeyMapping",
+  "net.minecraft.client.Minecraft",
+  "net.minecraft.client.Options",
+  "net.minecraft.client.gui.GuiGraphicsExtractor",
+  "net.minecraft.client.gui.Hud",
+  "net.minecraft.client.player.AbstractClientPlayer",
+  "net.minecraft.client.player.ClientInput",
+  "net.minecraft.client.player.LocalPlayer",
+]

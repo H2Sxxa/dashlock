@@ -1,0 +1,8 @@
+[package]
+name = "neoforge-26-4-sys"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mocha-jvm = "*"
+mc-26-4-sys = { path = "../mc-26-4-sys" }

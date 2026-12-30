@@ -1,0 +1,27 @@
+[workspace]
+members = [
+    "bindings/mc-26-4-sys",
+    "bindings/fabric-26-4-sys",
+    "bindings/neoforge-26-4-sys",
+    "dashlock",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+
+[workspace.dependencies]
+mocha-jvm = { path = "../mocha/crates/mocha-jvm" }
+
+[patch.crates-io]
+mocha-jvm = { path = "../mocha/crates/mocha-jvm" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+opt-level = "s"
+panic = "unwind"

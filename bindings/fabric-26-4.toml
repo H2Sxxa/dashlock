@@ -1,0 +1,24 @@
+# Bindgen manifest for Fabric Loader + Fabric API 26.4 networking.
+
+output = "fabric-26-4-sys"
+crate_name = "fabric-26-4-sys"
+crate_path = "mocha_jvm"
+include_private = false
+
+inputs = [
+  "net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar",
+  "net/fabricmc/fabric-api/0.169.4+26.4/fabric-api-base-2.1.2+59cb0b3b72.jar",
+  "net/fabricmc/fabric-api/0.169.4+26.4/fabric-networking-api-v1-6.4.10+76502a6c72.jar",
+]
+
+filters = [
+  "net.fabricmc.api.ModInitializer",
+  "net.fabricmc.api.ClientModInitializer",
+  "net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry",
+  "net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking",
+  "net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking",
+]
+
+[[extern_crates]]
+crate_name = "mc-26-4-sys"
+path = "../mc-26-4-sys"

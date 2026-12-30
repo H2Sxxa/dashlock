@@ -1,0 +1,73 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Check & Pack Pure-JVM JAR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dashlock
+        uses: actions/checkout@v6
+        with:
+          path: dashlock
+
+      - name: Checkout mocha
+        uses: actions/checkout@v6
+        with:
+          repository: H2Sxxa/mocha
+          ref: main
+          path: mocha
+          token: ${{ secrets.MOCHA_TOKEN || github.token }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            dashlock -> target
+            mocha -> target
+
+      - name: Check workspace
+        working-directory: dashlock
+        run: cargo check --workspace --release
+
+      - name: Build mocha CLI
+        working-directory: mocha
+        run: cargo build --release -p mocha-cli
+
+      - name: Pack pure-JVM universal JAR
+        working-directory: dashlock
+        run: |
+          mkdir -p dist
+          ../mocha/target/release/mocha pack dashlock --release -o dist/dashlock-26.4-universal.jar
+
+      - name: Verify pure-JVM artifact (zero natives)
+        working-directory: dashlock/dist
+        run: |
+          unzip -l dashlock-26.4-universal.jar
+          if unzip -l dashlock-26.4-universal.jar | grep -Eq '\.(dll|so|dylib)$|NativeLoader'; then
+            echo "ERROR: Unexpected native library or NativeLoader found in pure-JVM JAR!"
+            exit 1
+          fi
+
+      - name: Upload universal JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: dashlock-26.4-universal
+          path: dashlock/dist/dashlock-26.4-universal.jar
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,25 @@
+{
+  "crate_name": "fabric-26-4-sys",
+  "crate_ident": "fabric_26_4_sys",
+  "exports": {
+    "java/util/function/IntSupplier": "java::util::function::IntSupplier",
+    "net/fabricmc/api/ClientModInitializer": "net::fabricmc::api::ClientModInitializer",
+    "net/fabricmc/api/ModInitializer": "net::fabricmc::api::ModInitializer",
+    "net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking": "net::fabricmc::fabric::api::client::networking::v1::ClientPlayNetworking",
+    "net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking$Context": "net::fabricmc::fabric::api::client::networking::v1::ClientPlayNetworking_Context",
+    "net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking$PlayPayloadHandler": "net::fabricmc::fabric::api::client::networking::v1::ClientPlayNetworking_PlayPayloadHandler",
+    "net/fabricmc/fabric/api/networking/v1/PacketSender": "net::fabricmc::fabric::api::networking::v1::PacketSender",
+    "net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry": "net::fabricmc::fabric::api::networking::v1::PayloadTypeRegistry",
+    "net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry$Predicates": "net::fabricmc::fabric::api::networking::v1::PayloadTypeRegistry_Predicates",
+    "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking": "net::fabricmc::fabric::api::networking::v1::ServerPlayNetworking",
+    "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context": "net::fabricmc::fabric::api::networking::v1::ServerPlayNetworking_Context",
+    "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$PlayPayloadHandler": "net::fabricmc::fabric::api::networking::v1::ServerPlayNetworking_PlayPayloadHandler",
+    "net/fabricmc/fabric/api/networking/v1/context/PacketContext": "net::fabricmc::fabric::api::networking::v1::context::PacketContext"
+  },
+  "extern_crates": [
+    {
+      "crate_name": "mc-26-4-sys",
+      "path": "../mc-26-4-sys"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "dashlock",
+  "version": "${version}",
+  "name": "Dashlock",
+  "description": "Deadlock-inspired movement mechanics (stamina, dash, dash-jump, slide, wall-jump, double-jump, down-dash) with a lightweight trinket modifier API for Minecraft 26.4.",
+  "authors": ["H2Sxxa"],
+  "contact": {
+    "homepage": "https://github.com/H2Sxxa/dashlock",
+    "sources": "https://github.com/H2Sxxa/dashlock",
+    "issues": "https://github.com/H2Sxxa/dashlock/issues"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "depends": {
+    "minecraft": ">=26.4 <26.5"
+  },
+  "entrypoints": {
+    "main": [
+      "io.github.h2sxxa.dashlock.loader.fabric.DashlockFabricMod"
+    ],
+    "client": [
+      "io.github.h2sxxa.dashlock.loader.fabric.DashlockFabricClientMod"
+    ]
+  },
+  "mixins": [
+    "dashlock.mixins.json"
+  ]
+}
