@@ -268,6 +268,8 @@ impl DashlockController {
     pub const SLIDE_MIN_ENTRY_SPEED: f64 = 0.24f64;
     pub const SLIDE_MIN_CONTINUE_SPEED: f64 = 0.12f64;
     pub const SLIDE_MAX_SPEED: f64 = 0.62f64;
+    pub const SLIDE_INHERIT_CAP: f64 = 1.05f64;
+    pub const MANTLE_SLIDE_SPEED: f64 = 0.66f64;
     pub const SLIDE_DECAY_DASH_TICKS: i32 = 18i32;
     pub const SLIDE_DECAY_AIR_TICKS: i32 = 14i32;
     pub const SLIDE_DECAY_GROUND_TICKS: i32 = 9i32;
@@ -407,6 +409,16 @@ impl DashlockController {
         let vy: f64 = Vec3::y(vel);
         let vz: f64 = Vec3::z(vel);
         let horiz_speed: f64 = JMath::sqrt(vx * vx + vz * vz);
+
+        // Track airborne horizontal speed and steering input for lossless Air-Slide & Air-Strafe.
+        state.air_wish_x = wish_x;
+        state.air_wish_z = wish_z;
+        state.has_air_wish = forward || backward || left || right;
+        if !on_ground {
+            state.last_air_speed = horiz_speed;
+        } else if !just_landed {
+            state.last_air_speed = 0.0f64;
+        }
 
         // 1. Update Dash-Jump blue-flash window countdown.
         if state.dash_elapsed > 0i32 && !state.dash_is_air {
@@ -608,6 +620,8 @@ impl DashlockController {
                     state.mantle_dir_z = look_z;
                     state.just_mantled = true;
                     state.wall_coyote_ticks = 0i32;
+                    state.momentum_airborne = false;
+                    state.dash_jump_airborne = false;
                     state.down_dashing = false;
                     Entity::setDeltaMovement_1(ent, look_x * 0.22f64, climb_vy, look_z * 0.22f64);
                     Entity::resetFallDistance(ent);
@@ -776,10 +790,12 @@ impl DashlockController {
                 );
                 if downhill {
                     state.slide_ticks = 0i32;
-                    state.slide_speed =
-                        state.slide_speed + Self::SLIDE_SLOPE_ACCEL * stats.slide_speed_multiplier;
-                    if state.slide_speed > Self::SLIDE_MAX_SPEED {
-                        state.slide_speed = Self::SLIDE_MAX_SPEED;
+                    if state.slide_speed < Self::SLIDE_MAX_SPEED {
+                        state.slide_speed = state.slide_speed
+                            + Self::SLIDE_SLOPE_ACCEL * stats.slide_speed_multiplier;
+                        if state.slide_speed > Self::SLIDE_MAX_SPEED {
+                            state.slide_speed = Self::SLIDE_MAX_SPEED;
+                        }
                     }
                 } else if state.slide_ticks <= state.slide_decay_limit {
                     state.slide_speed = state.slide_speed * Self::SLIDE_NORMAL_DRAG;
@@ -810,7 +826,13 @@ impl DashlockController {
                     || just_landed
                     || state.down_dashing
                     || state.just_mantled);
-            let fast_enough: bool = horiz_speed >= Self::SLIDE_MIN_ENTRY_SPEED
+            let inherited_speed: f64 = if just_landed && state.last_air_speed * 0.96f64 > horiz_speed
+            {
+                state.last_air_speed * 0.96f64
+            } else {
+                horiz_speed
+            };
+            let fast_enough: bool = inherited_speed >= Self::SLIDE_MIN_ENTRY_SPEED
                 || state.down_dashing
                 || state.just_mantled;
             if want_slide && fast_enough {
@@ -820,28 +842,37 @@ impl DashlockController {
                     dir_x = vx / horiz_speed;
                     dir_z = vz / horiz_speed;
                 }
-                let min_entry: f64 = if state.down_dashing || state.just_mantled {
-                    0.40f64
+                let is_mantle_slide: bool = state.just_mantled;
+                let min_entry: f64 = if is_mantle_slide {
+                    Self::MANTLE_SLIDE_SPEED
+                } else if state.down_dashing {
+                    0.44f64
                 } else {
                     0.29f64
                 };
-                let base_entry: f64 = if horiz_speed > min_entry {
-                    horiz_speed
+                let base_entry: f64 = if inherited_speed > min_entry {
+                    inherited_speed
                 } else {
                     min_entry
                 };
                 let entry_speed: f64 = base_entry * stats.slide_speed_multiplier;
-                let decay_ticks: i32 = if just_landed || state.down_dashing || state.just_mantled {
+                let decay_ticks: i32 = if just_landed || state.down_dashing || is_mantle_slide {
                     Self::SLIDE_DECAY_AIR_TICKS + stats.slide_decay_bonus_ticks
                 } else {
                     Self::SLIDE_DECAY_GROUND_TICKS + stats.slide_decay_bonus_ticks
                 };
                 state.down_dashing = false;
                 state.just_mantled = false;
+                state.last_air_speed = 0.0f64;
                 Self::enter_slide(player, state, stats, dir_x, dir_z, entry_speed, decay_ticks);
+                if is_mantle_slide {
+                    state.fov_boost = 0.12f32;
+                    Player::playSound(player, SoundEvents::BREEZE_JUMP(), 0.55f32, 1.30f32);
+                }
             } else if just_landed {
                 state.down_dashing = false;
                 state.just_mantled = false;
+                state.last_air_speed = 0.0f64;
             }
         }
 
@@ -865,8 +896,8 @@ impl DashlockController {
         state.slide_dir_x = dir_x;
         state.slide_dir_z = dir_z;
         let mut clamped: f64 = entry_speed;
-        if clamped > Self::SLIDE_MAX_SPEED {
-            clamped = Self::SLIDE_MAX_SPEED;
+        if clamped > Self::SLIDE_INHERIT_CAP {
+            clamped = Self::SLIDE_INHERIT_CAP;
         }
         state.slide_speed = clamped;
         state.slide_ticks = 0i32;
@@ -1002,6 +1033,14 @@ impl DashlockController {
         let cur_z: f64 = Vec3::z(cur);
         let cur_spd: f64 = JMath::sqrt(cur_x * cur_x + cur_z * cur_z);
 
+        // If the player clipped a block edge/wall (horizontal collision or sudden >40% speed drop),
+        // cancel momentum retention so they never ricochet off block corners.
+        if Entity::horizontalCollision(ent) || cur_spd < pre_spd * 0.60f64 {
+            state.momentum_airborne = false;
+            state.dash_jump_airborne = false;
+            return;
+        }
+
         // Dash-Jump gets Deadlock's signature ultra-low air drag (0.985) for a long gliding arc;
         // other momentum jumps use a crisper 0.965 retention.
         let retention: f64 = if state.dash_jump_airborne {
@@ -1010,9 +1049,31 @@ impl DashlockController {
             0.965f64
         };
         let target_spd: f64 = pre_spd * retention;
-        if cur_spd > 0.01f64 && cur_spd < target_spd {
-            let scale: f64 = target_spd / cur_spd;
-            Entity::setDeltaMovement_1(ent, cur_x * scale, cur_y, cur_z * scale);
+        if cur_spd > 0.01f64 {
+            let mut next_spd: f64 = cur_spd;
+            if cur_spd < target_spd {
+                let mut scale: f64 = target_spd / cur_spd;
+                // Vanilla air drag is 0.91 -> compensating to 0.985 never needs > 1.12x scaling.
+                if scale > 1.12f64 {
+                    scale = 1.12f64;
+                }
+                next_spd = cur_spd * scale;
+            }
+
+            // Source-2-style Air-Strafe: smoothly curve airborne trajectory toward player wish input
+            // without bleeding speed, enabling fluid mid-air turns around trees and corners.
+            let mut dir_x: f64 = cur_x / cur_spd;
+            let mut dir_z: f64 = cur_z / cur_spd;
+            if state.has_air_wish {
+                let blend_x: f64 = dir_x * 0.90f64 + state.air_wish_x * 0.10f64;
+                let blend_z: f64 = dir_z * 0.90f64 + state.air_wish_z * 0.10f64;
+                let blend_len: f64 = JMath::sqrt(blend_x * blend_x + blend_z * blend_z);
+                if blend_len > 0.0001f64 {
+                    dir_x = blend_x / blend_len;
+                    dir_z = blend_z / blend_len;
+                }
+            }
+            Entity::setDeltaMovement_1(ent, dir_x * next_spd, cur_y, dir_z * next_spd);
         }
     }
 }
