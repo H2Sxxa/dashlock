@@ -15,7 +15,7 @@ Written in Rust and compiled with [Mocha](https://github.com/H2Sxxa/mocha) into 
 | **Stamina** | Passive | — | 3 base pips, 4.5s recharge per pip; displayed as a minimalist vertical bar next to the crosshair |
 | **Ground / Air Dash** | `Left Alt` (rebindable) | 1.0 | Smooth ease-out directional burst; 4-tick ground coyote time; 1 Air Dash per airborne sequence |
 | **Dash-Jump** | `Jump` during cyan flash | 1.0 (+1.0 Dash) | Press Jump during the 0.20s–0.55s cyan flash window (with 3-tick input buffer) for a long low-drag leap |
-| **Slide & Slide-Hop** | `Shift` while moving fast / landing | 0 | Compresses hitbox to `0.6 × 0.85` (fits through 1-block gaps), disables sneak edge-clip while sliding, two-stage Slide Decay (1.0s dash-slide / 0.75s air-slide / 0.6s ground-slide), downhill acceleration on stairs/slabs/steps, and 5-tick ledge grace |
+| **Slide & Slide-Hop** | `Shift` while moving fast / landing | 0 | Compresses hitbox to `0.6 × 0.6` with prone pose (fits under 1-block gaps & trapdoors), disables sneak edge-clip while sliding, two-stage Slide Decay (1.0s dash-slide / 0.75s air-slide / 0.6s ground-slide), downhill acceleration on stairs/slabs/steps, and 5-tick ledge grace |
 | **Mantle** | `Forward` / `Jump` near 1–2 block ledges | 0 | Smoothly climbs 1–2 block obstacles; hold `Shift` on landing for seamless **Mantle-Slide** |
 | **Wall Jump** | `Jump` near ≥2-block tall walls | 0 first, 0.5 after | 4-tick wall coyote time, vertical fatigue on chained jumps, brief 25% stamina regen penalty |
 | **Double Jump** | `Jump` mid-air | 1.0 | 1 mid-air jump per airborne sequence (first ground jump is always free) |

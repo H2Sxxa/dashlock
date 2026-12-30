@@ -89,10 +89,27 @@ impl PlayerMixin {
             CallbackInfoReturnable::set_return_value(cir, boxed_false.cast::<JvmObject>());
         }
     }
+
+    /// Uses vanilla `Pose.SWIMMING` (prone) while sliding for a clean low-profile pose
+    /// with full compatibility across player model/animation mods.
+    #[annotate(Inject {
+        method: &["updatePlayerPose()V"],
+        at: vec![At("TAIL")],
+        cancellable: false,
+        require: 0,
+    })]
+    pub fn dashlock_slide_pose(&self, _ci: CallbackInfo) {
+        let player: Player = self.cast::<Player>();
+        let state: PlayerMovementState = DashlockApi::get_player_state(player);
+        if state.sliding {
+            let ent: Entity = self.cast::<Entity>();
+            Entity::setPose(ent, Pose::SWIMMING());
+        }
+    }
 }
 
-/// Compresses player hitbox height to 0.85 blocks (eye height 0.65) while sliding
-/// so players can slide cleanly through 1-block gaps.
+/// Compresses player hitbox height to 0.60 blocks (eye height 0.45) while sliding
+/// so players can slide cleanly under 1-block gaps and top-placed trapdoors (0.8125 blocks).
 #[mocha_class("io/github/h2sxxa/dashlock/mixin/AvatarMixin")]
 #[annotate(Mixin {
     targets: &["net.minecraft.world.entity.Avatar"],
@@ -118,7 +135,7 @@ impl AvatarMixin {
             let state: PlayerMovementState = DashlockApi::get_player_state(player);
             if state.sliding {
                 let dims: EntityDimensions =
-                    EntityDimensions::withEyeHeight(EntityDimensions::scalable(0.6f32, 0.85f32), 0.65f32);
+                    EntityDimensions::withEyeHeight(EntityDimensions::scalable(0.6f32, 0.6f32), 0.45f32);
                 CallbackInfoReturnable::set_return_value(cir, dims.cast::<JvmObject>());
             }
         }

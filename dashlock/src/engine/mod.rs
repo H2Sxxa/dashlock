@@ -256,10 +256,10 @@ impl DashlockController {
     pub const DASH_DURATION_TICKS: i32 = 6i32;
     pub const DASH_SPEED: f64 = 0.62f64;
     pub const AIR_DASH_SPEED: f64 = 0.56f64;
-    pub const DASH_JUMP_WINDOW_START: i32 = 4i32;
+    pub const DASH_JUMP_WINDOW_START: i32 = 3i32;
     pub const DASH_JUMP_WINDOW_END: i32 = 11i32;
-    pub const DASH_JUMP_HORIZ_SPEED: f64 = 0.68f64;
-    pub const DASH_JUMP_VERT_SPEED: f64 = 0.44f64;
+    pub const DASH_JUMP_HORIZ_SPEED: f64 = 0.90f64;
+    pub const DASH_JUMP_VERT_SPEED: f64 = 0.48f64;
     pub const DOUBLE_JUMP_VERT_SPEED: f64 = 0.42f64;
     pub const DOUBLE_JUMP_HORIZ_BOOST: f64 = 0.14f64;
     pub const DOWN_DASH_VERT_SPEED: f64 = -0.78f64;
@@ -273,10 +273,11 @@ impl DashlockController {
     pub const SLIDE_HEAVY_DRAG: f64 = 0.820f64;
     pub const SLIDE_SLOPE_ACCEL: f64 = 0.022f64;
     pub const SLIDE_HOP_MIN_TICKS: i32 = 10i32;
-    pub const WALL_JUMP_PUSH: f64 = 0.30f64;
-    pub const WALL_JUMP_BASE_UP: f64 = 0.42f64;
+    pub const WALL_JUMP_PUSH: f64 = 0.15f64;
+    pub const WALL_JUMP_AWAY_PUSH: f64 = 0.24f64;
+    pub const WALL_JUMP_BASE_UP: f64 = 0.44f64;
     pub const WALL_JUMP_UP_FATIGUE: f64 = 0.05f64;
-    pub const WALL_JUMP_MIN_UP: f64 = 0.26f64;
+    pub const WALL_JUMP_MIN_UP: f64 = 0.28f64;
     pub const WALL_FATIGUE_TICKS: i32 = 100i32;
     pub const SERVER_GRACE_TICKS: i32 = 35i32;
 
@@ -334,6 +335,7 @@ impl DashlockController {
             state.dash_ticks = 0i32;
             state.dash_jump_window_ticks = 0i32;
             state.momentum_airborne = false;
+            state.dash_jump_airborne = false;
             state.down_dashing = false;
             return;
         }
@@ -381,6 +383,7 @@ impl DashlockController {
             state.wall_jumps_used = 0i32;
             state.wall_coyote_ticks = 0i32;
             state.momentum_airborne = false;
+            state.dash_jump_airborne = false;
             state.mantle_ticks = 0i32;
         } else {
             state.airborne_ticks = state.airborne_ticks + 1i32;
@@ -438,9 +441,10 @@ impl DashlockController {
                     state.dash_dir_z * speed,
                 );
                 state.momentum_airborne = true;
-                state.fov_boost = 0.13f32;
-                Player::playSound(player, SoundEvents::AMETHYST_BLOCK_CHIME(), 0.55f32, 1.45f32);
-                Player::playSound(player, SoundEvents::BREEZE_JUMP(), 0.70f32, 1.20f32);
+                state.dash_jump_airborne = true;
+                state.fov_boost = 0.18f32;
+                Player::playSound(player, SoundEvents::AMETHYST_BLOCK_CHIME(), 0.75f32, 1.50f32);
+                Player::playSound(player, SoundEvents::BREEZE_JUMP(), 0.85f32, 1.15f32);
                 DashlockNetworkBridge::send_action(Self::ACT_DASH_JUMP, false);
                 Self::store_prev_inputs(state, dash_down, jump_down, crouch_down, on_ground);
                 return;
@@ -629,9 +633,44 @@ impl DashlockController {
                     state.wall_fatigue_ticks = Self::WALL_FATIGUE_TICKS;
                     state.wall_coyote_ticks = 0i32;
                     state.momentum_airborne = true;
+                    state.dash_jump_airborne = false;
                     state.down_dashing = false;
-                    let out_x: f64 = state.wall_normal_x * Self::WALL_JUMP_PUSH + wish_x * 0.18f64;
-                    let out_z: f64 = state.wall_normal_z * Self::WALL_JUMP_PUSH + wish_z * 0.18f64;
+
+                    // Deadlock-style Wall Jump:
+                    // 1. Strip velocity moving into the wall, preserving wall-parallel momentum.
+                    let nx: f64 = state.wall_normal_x;
+                    let nz: f64 = state.wall_normal_z;
+                    let v_dot_n: f64 = vx * nx + vz * nz;
+                    let mut par_x: f64 = vx;
+                    let mut par_z: f64 = vz;
+                    if v_dot_n < 0.0f64 {
+                        par_x = vx - v_dot_n * nx;
+                        par_z = vz - v_dot_n * nz;
+                    }
+
+                    // 2. Project player wish input: remove into-wall component, scale normal push
+                    //    gently when hugging/climbing along the wall, firmer when actively pushing away.
+                    let has_input: bool = forward || backward || left || right;
+                    let mut in_x: f64 = 0.0f64;
+                    let mut in_z: f64 = 0.0f64;
+                    let mut push: f64 = Self::WALL_JUMP_PUSH;
+                    if has_input {
+                        let w_dot_n: f64 = wish_x * nx + wish_z * nz;
+                        if w_dot_n > 0.25f64 {
+                            push = Self::WALL_JUMP_AWAY_PUSH;
+                            in_x = wish_x * 0.20f64;
+                            in_z = wish_z * 0.20f64;
+                        } else if w_dot_n < 0.0f64 {
+                            in_x = (wish_x - w_dot_n * nx) * 0.24f64;
+                            in_z = (wish_z - w_dot_n * nz) * 0.24f64;
+                        } else {
+                            in_x = wish_x * 0.24f64;
+                            in_z = wish_z * 0.24f64;
+                        }
+                    }
+
+                    let out_x: f64 = par_x * 0.80f64 + in_x + nx * push;
+                    let out_z: f64 = par_z * 0.80f64 + in_z + nz * push;
                     Entity::setDeltaMovement_1(ent, out_x, up_speed, out_z);
                     Entity::resetFallDistance(ent);
                     state.fov_boost = 0.07f32;
@@ -926,8 +965,14 @@ impl DashlockController {
         let cur_z: f64 = Vec3::z(cur);
         let cur_spd: f64 = JMath::sqrt(cur_x * cur_x + cur_z * cur_z);
 
-        // Counteract vanilla's 0.91 air friction with a controlled 0.965 retention so jumps feel crisp, not floaty.
-        let target_spd: f64 = pre_spd * 0.965f64;
+        // Dash-Jump gets Deadlock's signature ultra-low air drag (0.985) for a long gliding arc;
+        // other momentum jumps use a crisper 0.965 retention.
+        let retention: f64 = if state.dash_jump_airborne {
+            0.985f64
+        } else {
+            0.965f64
+        };
+        let target_spd: f64 = pre_spd * retention;
         if cur_spd > 0.01f64 && cur_spd < target_spd {
             let scale: f64 = target_spd / cur_spd;
             Entity::setDeltaMovement_1(ent, cur_x * scale, cur_y, cur_z * scale);

@@ -399,6 +399,7 @@ pub struct PlayerMovementState {
     pub air_jumps_used: i32,
     pub airborne_ticks: i32,
     pub momentum_airborne: bool,
+    pub dash_jump_airborne: bool,
     pub down_dashing: bool,
 
     // Slide state & two-stage decay
@@ -459,6 +460,7 @@ impl PlayerMovementState {
             air_jumps_used: 0i32,
             airborne_ticks: 0i32,
             momentum_airborne: false,
+            dash_jump_airborne: false,
             down_dashing: false,
             sliding: false,
             slide_ticks: 0i32,
