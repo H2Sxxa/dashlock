@@ -9,8 +9,6 @@ version="${version}"
 displayName="Dashlock"
 displayURL="https://github.com/H2Sxxa/dashlock"
 authors="H2Sxxa"
-logoFile="assets/dashlock/icon.png"
-logoBlur=false
 description='''
 Deadlock-inspired movement mechanics (stamina, dash, dash-jump, slide, wall-jump, double-jump, down-dash) with a lightweight trinket modifier API for Minecraft 26.4.
 '''
