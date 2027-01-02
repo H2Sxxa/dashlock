@@ -104,7 +104,6 @@ jobs:
             dashlock/dist/SHA256SUMS.txt
 
       - name: Publish to CurseForge
-        if: ${{ secrets.CURSEFORGE_TOKEN != '' }}
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           files: dashlock/dist/${{ steps.meta.outputs.jar }}
