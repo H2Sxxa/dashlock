@@ -36,6 +36,15 @@ pub struct Inject {
     pub require: i32,
 }
 
+/// `@org.spongepowered.asm.mixin.injection.Inject` with an explicit `AtTarget`.
+#[mocha_annotation("org/spongepowered/asm/mixin/injection/Inject")]
+pub struct InjectTarget {
+    pub method: &'static [&'static str],
+    pub at: Vec<AtTarget>,
+    pub cancellable: bool,
+    pub require: i32,
+}
+
 /// `@org.spongepowered.asm.mixin.injection.Redirect`.
 #[mocha_annotation("org/spongepowered/asm/mixin/injection/Redirect")]
 pub struct Redirect {

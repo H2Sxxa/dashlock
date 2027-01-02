@@ -102,3 +102,19 @@ jobs:
           files: |
             dashlock/dist/${{ steps.meta.outputs.jar }}
             dashlock/dist/SHA256SUMS.txt
+
+      - name: Publish to CurseForge
+        if: ${{ secrets.CURSEFORGE_TOKEN != '' }}
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          files: dashlock/dist/${{ steps.meta.outputs.jar }}
+          curseforge-id: 1922741
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          name: Dashlock ${{ steps.meta.outputs.tag }}
+          version: ${{ steps.meta.outputs.version }}
+          version-type: ${{ contains(steps.meta.outputs.tag, '-') && 'beta' || 'release' }}
+          loaders: |
+            fabric
+            neoforge
+          game-versions: |
+            26.4

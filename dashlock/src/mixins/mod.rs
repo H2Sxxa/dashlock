@@ -6,7 +6,9 @@ use mc_26_4_sys::net::minecraft::client::player::LocalPlayer;
 use mc_26_4_sys::net::minecraft::network::protocol::game::ServerboundMovePlayerPacket;
 use mc_26_4_sys::net::minecraft::server::level::ServerPlayer;
 use mc_26_4_sys::net::minecraft::world::entity::player::Player;
-use mc_26_4_sys::net::minecraft::world::entity::{Entity, EntityDimensions, Pose};
+use mc_26_4_sys::net::minecraft::world::entity::{
+    Entity, Entity_RemovalReason, EntityDimensions, Pose,
+};
 use mc_26_4_sys::net::minecraft::world::level::Level;
 use mc_26_4_sys::net::minecraft::world::phys::Vec3;
 use mocha_jvm::{Array, JvmObject, mocha_class, mocha_class_impl};
@@ -15,12 +17,15 @@ use crate::api::{DashlockApi, PlayerMovementState};
 use crate::bindings::TypedHandleExt;
 use crate::bindings::jdk::{JBoolean, JFloat};
 use crate::bindings::mixin::{
-    At, AtTarget, CallbackInfo, CallbackInfoReturnable, Inject, Mixin, Redirect, Shadow, Unique,
+    At, AtTarget, CallbackInfo, CallbackInfoReturnable, Inject, InjectTarget, Mixin, Redirect,
+    Shadow, Unique,
 };
 use crate::client::{DashlockHud, DashlockKeybinds};
 use crate::engine::DashlockController;
 
-/// Drives the client-side Deadlock movement state machine every tick.
+/// Drives the client-side Deadlock movement state machine every tick right BEFORE
+/// `super.aiStep()` (`AbstractClientPlayer#aiStep`) so inputs are fresh for the current tick
+/// and Dashlock velocity/jumps apply with 0-tick latency before vanilla `jumpFromGround`/`travel`.
 #[mocha_class("io/github/h2sxxa/dashlock/mixin/LocalPlayerMixin")]
 #[annotate(Mixin {
     targets: &["net.minecraft.client.player.LocalPlayer"],
@@ -33,15 +38,35 @@ impl LocalPlayerMixin {
         Self
     }
 
-    #[annotate(Inject {
+    #[annotate(InjectTarget {
         method: &["aiStep()V"],
-        at: vec![At("TAIL")],
+        at: vec![AtTarget {
+            value: "INVOKE",
+            target: "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V",
+        }],
         cancellable: false,
         require: 0,
     })]
     pub fn dashlock_on_ai_step(&self, _ci: CallbackInfo) {
         let lp: LocalPlayer = self.cast::<LocalPlayer>();
         DashlockController::tick_client_player(lp);
+    }
+
+    /// Emits native block-matched sprint dust particles beneath the player while sliding.
+    #[annotate(Inject {
+        method: &["canSpawnSprintParticle()Z"],
+        at: vec![At("HEAD")],
+        cancellable: true,
+        require: 0,
+    })]
+    pub fn dashlock_slide_particles(&self, cir: CallbackInfoReturnable) {
+        let player: Player = self.cast::<Player>();
+        let ent: Entity = self.cast::<Entity>();
+        let state: PlayerMovementState = DashlockApi::get_player_state(player);
+        if state.sliding && Entity::onGround(ent) {
+            let boxed_true: JBoolean = JBoolean::value_of(true);
+            CallbackInfoReturnable::set_return_value(cir, boxed_true.cast::<JvmObject>());
+        }
     }
 }
 
@@ -90,8 +115,8 @@ impl PlayerMixin {
         }
     }
 
-    /// Uses vanilla `Pose.SWIMMING` (prone) while sliding for a clean low-profile pose
-    /// with full compatibility across player model/animation mods.
+    /// Uses `Pose.CROUCHING` for open-air knee-slides and switches to `Pose.SWIMMING` (prone)
+    /// when ducking under 1-block gaps or trapdoors.
     #[annotate(Inject {
         method: &["updatePlayerPose()V"],
         at: vec![At("TAIL")],
@@ -103,13 +128,18 @@ impl PlayerMixin {
         let state: PlayerMovementState = DashlockApi::get_player_state(player);
         if state.sliding {
             let ent: Entity = self.cast::<Entity>();
-            Entity::setPose(ent, Pose::SWIMMING());
+            if state.slide_low_clearance {
+                Entity::setPose(ent, Pose::SWIMMING());
+            } else {
+                Entity::setPose(ent, Pose::CROUCHING());
+            }
         }
     }
 }
 
-/// Compresses player hitbox height to 0.60 blocks (eye height 0.45) while sliding
-/// so players can slide cleanly under 1-block gaps and top-placed trapdoors (0.8125 blocks).
+/// Adapts player hitbox & eye height while sliding:
+/// - Open air: `0.6 × 0.95` with comfortable Deadlock knee-slide eye height `0.85`
+/// - Under 1-block gaps / trapdoors: `0.6 × 0.6` with eye height `0.45`
 #[mocha_class("io/github/h2sxxa/dashlock/mixin/AvatarMixin")]
 #[annotate(Mixin {
     targets: &["net.minecraft.world.entity.Avatar"],
@@ -134,8 +164,16 @@ impl AvatarMixin {
             let player: Player = obj.cast::<Player>();
             let state: PlayerMovementState = DashlockApi::get_player_state(player);
             if state.sliding {
+                // Keep collision box at 0.6 × 0.6 on both client & server so sliding under
+                // 1-block gaps/trapdoors never desyncs or suffocates, while keeping eye height
+                // comfortable (0.85) in open air and ducking to 0.45 under low ceilings.
+                let eye_h: f32 = if state.slide_low_clearance {
+                    0.45f32
+                } else {
+                    0.85f32
+                };
                 let dims: EntityDimensions =
-                    EntityDimensions::withEyeHeight(EntityDimensions::scalable(0.6f32, 0.6f32), 0.45f32);
+                    EntityDimensions::withEyeHeight(EntityDimensions::scalable(0.6f32, 0.6f32), eye_h);
                 CallbackInfoReturnable::set_return_value(cir, dims.cast::<JvmObject>());
             }
         }
@@ -164,6 +202,38 @@ impl LivingEntityMixin {
         Self {
             pre_vx: 0.0f64,
             pre_vz: 0.0f64,
+        }
+    }
+
+    #[annotate(Inject {
+        method: &["remove(Lnet/minecraft/world/entity/Entity$RemovalReason;)V"],
+        at: vec![At("HEAD")],
+        cancellable: false,
+        require: 0,
+    })]
+    pub fn dashlock_cleanup_player_state(&self, _reason: Entity_RemovalReason, _ci: CallbackInfo) {
+        let obj: JvmObject = self.cast::<JvmObject>();
+        if obj.is_instance::<Player>() {
+            let player: Player = obj.cast::<Player>();
+            DashlockApi::remove_player_state(player);
+        }
+    }
+
+    #[annotate(Inject {
+        method: &["jumpFromGround()V"],
+        at: vec![At("HEAD")],
+        cancellable: true,
+        require: 0,
+    })]
+    pub fn dashlock_suppress_vanilla_jump(&self, ci: CallbackInfo) {
+        let obj: JvmObject = self.cast::<JvmObject>();
+        if obj.is_instance::<Player>() {
+            let player: Player = obj.cast::<Player>();
+            let state: PlayerMovementState = DashlockApi::get_player_state(player);
+            if state.suppress_vanilla_jump {
+                state.suppress_vanilla_jump = false;
+                CallbackInfo::cancel(ci);
+            }
         }
     }
 

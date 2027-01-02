@@ -14,6 +14,8 @@ inputs = [
 filters = [
   "com.mojang.blaze3d.platform.InputConstants",
   "net.minecraft.core.BlockPos",
+  "net.minecraft.core.particles.ParticleTypes",
+  "net.minecraft.core.particles.SimpleParticleType",
   "net.minecraft.resources.Identifier",
   "net.minecraft.sounds.SoundEvent",
   "net.minecraft.sounds.SoundEvents",

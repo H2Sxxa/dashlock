@@ -87,11 +87,16 @@ impl DashlockHud {
         }
 
         let stamina: f64 = state.stamina;
-        let in_window: bool = state.is_in_dash_jump_window();
+        let can_dash_jump: bool = state.is_in_dash_jump_window() && stamina >= 1.0f64;
         let sliding: bool = state.sliding;
+        let wall_fatigued: bool = state.wall_fatigue_ticks > 0i32;
 
         // Hide when completely full and idle to keep the crosshair uncluttered.
-        if stamina >= max_stamina - 0.001f64 && !in_window && !sliding && state.dash_ticks <= 0i32 {
+        if stamina >= max_stamina - 0.001f64
+            && !can_dash_jump
+            && !sliding
+            && state.dash_ticks <= 0i32
+        {
             return;
         }
 
@@ -102,6 +107,9 @@ impl DashlockHud {
         if total_bars > 8i32 {
             total_bars = 8i32;
         }
+
+        // Index of the top-most full pip that will be consumed by Dash-Jump.
+        let top_full_idx: i32 = (stamina as i32) - 1i32;
 
         let cx: i32 = GuiGraphicsExtractor::guiWidth(gui) / 2i32;
         let cy: i32 = GuiGraphicsExtractor::guiHeight(gui) / 2i32;
@@ -116,7 +124,8 @@ impl DashlockHud {
         // Colors (ARGB as signed i32).
         let col_bg: i32 = -1728053248i32; // 0x99000000
         let col_full: i32 = -201326593i32; // 0xF3FFFFFF
-        let col_regen: i32 = -201342912i32; // 0xF3FFC040 (approx warm amber)
+        let col_regen: i32 = -201342912i32; // 0xF3FFC040 (warm amber)
+        let col_fatigue: i32 = -203395024i32; // 0xF3E07030 (dimmed orange during wall-jump regen penalty)
         let col_blue_flash: i32 = -16719105i32; // 0xFF00E2FF (Deadlock Dash-Jump cyan)
 
         let mut i: i32 = 0i32;
@@ -138,9 +147,16 @@ impl DashlockHud {
                 fill_frac = 1.0f64;
             }
 
-            if in_window && fill_frac > 0.0f64 {
-                // Bright cyan flash cue for Dash-Jump timing window!
-                GuiGraphicsExtractor::fill(gui, x0 - 1i32, y0, x0 + bar_w + 1i32, y1, col_blue_flash);
+            if can_dash_jump && i == top_full_idx {
+                // Bright cyan flash on the exact pip that Dash-Jump will consume!
+                GuiGraphicsExtractor::fill(
+                    gui,
+                    x0 - 1i32,
+                    y0 - 1i32,
+                    x0 + bar_w + 1i32,
+                    y1 + 1i32,
+                    col_blue_flash,
+                );
             } else if fill_frac >= 0.999f64 {
                 GuiGraphicsExtractor::fill(gui, x0, y0, x0 + bar_w, y1, col_full);
             } else if fill_frac > 0.01f64 {
@@ -148,7 +164,8 @@ impl DashlockHud {
                 if filled_h < 1i32 {
                     filled_h = 1i32;
                 }
-                GuiGraphicsExtractor::fill(gui, x0, y1 - filled_h, x0 + bar_w, y1, col_regen);
+                let regen_col: i32 = if wall_fatigued { col_fatigue } else { col_regen };
+                GuiGraphicsExtractor::fill(gui, x0, y1 - filled_h, x0 + bar_w, y1, regen_col);
             }
 
             i = i + 1i32;

@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "dashlock"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "fabric-26-4-sys",
  "mc-26-4-sys",

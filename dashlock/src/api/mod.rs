@@ -389,6 +389,7 @@ pub struct PlayerMovementState {
     // Ground / Air Dash state
     pub dash_ticks: i32,
     pub dash_elapsed: i32,
+    pub dash_post_ticks: i32,
     pub dash_dir_x: f64,
     pub dash_dir_z: f64,
     pub dash_is_air: bool,
@@ -408,6 +409,7 @@ pub struct PlayerMovementState {
 
     // Slide state & two-stage decay
     pub sliding: bool,
+    pub slide_low_clearance: bool,
     pub slide_ticks: i32,
     pub slide_decay_limit: i32,
     pub slide_dir_x: f64,
@@ -423,6 +425,8 @@ pub struct PlayerMovementState {
     pub wall_coyote_ticks: i32,
     pub wall_normal_x: f64,
     pub wall_normal_z: f64,
+    pub last_wall_normal_x: f64,
+    pub last_wall_normal_z: f64,
 
     // Mantle (ledge climb) state
     pub mantle_ticks: i32,
@@ -436,6 +440,8 @@ pub struct PlayerMovementState {
     pub prev_jump_down: bool,
     pub prev_crouch_down: bool,
     pub prev_on_ground: bool,
+    pub prev_py: f64,
+    pub suppress_vanilla_jump: bool,
     pub ground_coyote_ticks: i32,
     pub jump_buffer_ticks: i32,
 
@@ -457,6 +463,7 @@ impl PlayerMovementState {
             max_stamina: 3.0f64,
             dash_ticks: 0i32,
             dash_elapsed: 0i32,
+            dash_post_ticks: 0i32,
             dash_dir_x: 0.0f64,
             dash_dir_z: 0.0f64,
             dash_is_air: false,
@@ -472,6 +479,7 @@ impl PlayerMovementState {
             dash_jump_airborne: false,
             down_dashing: false,
             sliding: false,
+            slide_low_clearance: false,
             slide_ticks: 0i32,
             slide_decay_limit: 12i32,
             slide_dir_x: 0.0f64,
@@ -485,6 +493,8 @@ impl PlayerMovementState {
             wall_coyote_ticks: 0i32,
             wall_normal_x: 0.0f64,
             wall_normal_z: 0.0f64,
+            last_wall_normal_x: 0.0f64,
+            last_wall_normal_z: 0.0f64,
             mantle_ticks: 0i32,
             mantle_cooldown: 0i32,
             mantle_dir_x: 0.0f64,
@@ -494,6 +504,8 @@ impl PlayerMovementState {
             prev_jump_down: false,
             prev_crouch_down: false,
             prev_on_ground: true,
+            prev_py: 0.0f64,
+            suppress_vanilla_jump: false,
             ground_coyote_ticks: 0i32,
             jump_buffer_ticks: 0i32,
             fov_boost: 0.0f32,
@@ -536,6 +548,7 @@ impl PlayerMovementState {
     pub fn has_grace_ticks(&self) -> bool {
         self.grace_ticks > 0i32
             || self.dash_ticks > 0i32
+            || self.dash_post_ticks > 0i32
             || self.sliding
             || self.momentum_airborne
             || self.mantle_ticks > 0i32
